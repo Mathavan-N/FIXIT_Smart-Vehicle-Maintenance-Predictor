@@ -1,0 +1,15 @@
+{
+    "java.project.sourcePaths": ["src"],
+    "java.project.outputPath": "bin",
+    "java.project.referencedLibraries": [
+        "lib/*.jar",
+        "lib/**/*.jar"
+    ],
+    "files.associations": {
+        "*.sql": "sql"
+    },
+    "mssql.intelliSense.enableErrorChecking": false,
+    "sql.intelliSense.enableErrorChecking": false,
+    "sql.validation.enable": false,
+    "java.compile.nullAnalysis.mode": "disabled"
+}

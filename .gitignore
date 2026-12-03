@@ -1,0 +1,12 @@
+# Compiled Java classes
+bin/
+*.class
+
+# Log & temporary files
+*.log
+*.tmp
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini
