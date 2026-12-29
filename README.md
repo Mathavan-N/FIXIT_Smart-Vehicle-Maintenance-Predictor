@@ -1,146 +1,189 @@
-# FixIt – Smart Vehicle Maintenance Predictor 🚗 🏍️
+# FIXIT – Smart Vehicle Maintenance Predictor
 
-A college-level Java (JDBC) and MySQL application designed to track vehicle servicing, predict upcoming maintenance milestones using database triggers, enforce ACID transactions, and demonstrate core Object-Oriented Programming (OOP) principles.
+**Keep every vehicle service on schedule with atomic transaction logging, rule-based milestone reminders, and real-time cost analytics.**
+
+[![Java](https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://openjdk.org/)
+[![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?style=flat-square&logo=mysql&logoColor=white)](https://www.mysql.com/)
+[![Swing](https://img.shields.io/badge/UI-Java%20Swing%20%2B%20CLI-2E7D32?style=flat-square)](#system-architecture--database)
+[![JDBC](https://img.shields.io/badge/JDBC-mysql--connector--j%208.4.0-00758F?style=flat-square)](./lib/mysql-connector-j-8.4.0.jar)
+
+FIXIT is a Java desktop and console application backed by MySQL that tracks vehicle servicing, schedules maintenance milestones via database triggers, and aggregates ownership costs using Object-Oriented Programming and ACID transactions.
 
 ---
 
-## 📁 Project Structure
+## Project Overview
 
+Vehicle owners and small workshops often track maintenance with paper receipts or spreadsheets, causing missed service intervals, desynchronized odometer readings, and poor visibility into total repair spending.
+
+FIXIT centralizes vehicle profiles, service records, and maintenance reminders in a normalized MySQL database. Each service entry logs charges and updates the vehicle odometer atomically, while a database trigger automatically schedules the next milestone (`+5,000 KM` or `+6 months`).
+
+---
+
+## Key Features
+
+- **Real-Time Input Validation:** Checks Indian registration plates (`XX-00-XX-0000`), alphabetic owner names, alphanumeric models, and numeric mileage as you type.
+- **Polymorphic Vehicle Modeling:** Extends abstract [`Vehicle`](./src/Vehicle.java) into [`Bike`](./src/Bike.java) (`3,000 KM` / `Rs. 300.00` labour) and [`Car`](./src/Car.java) (`10,000 KM` / `Rs. 1,200.00` labour).
+- **ACID Service Logging:** Writes to `Service_History` and updates `Vehicles.current_km` atomically (`setAutoCommit(false)`, `commit()`, `rollback()`).
+- **Trigger-Based Reminders:** Fires MySQL trigger `trg_predict_maintenance` (`AFTER INSERT` on `Service_History`) to create `PENDING` reminders automatically.
+- **Analytics & Inline CRUD:** Combines SQL `JOIN` reminders and `GROUP BY` cost summaries with inline cell edits, status toggling, and cascading deletes.
+- **Zero-Setup Bootstrapper & Dual UI:** [`DBConnection`](./src/DBConnection.java) auto-initializes `fixit_db` on startup for both the Swing GUI ([`FixItGUI`](./src/FixItGUI.java)) and CLI ([`Main`](./src/Main.java)).
+
+---
+
+## How It Works
+
+1. **Register:** Add a `CAR` or `BIKE` with validated registration, owner, model, and odometer mileage.
+2. **Log Service:** Pick a vehicle, enter service mileage, parts details, and parts cost; subtype labour is added automatically.
+3. **Schedule:** An ACID transaction commits the log and odometer update, firing the MySQL trigger to insert the next reminder.
+4. **Analyze:** Review reminders and lifetime vehicle costs, edit entries inline, toggle statuses, or delete records.
+
+```mermaid
+flowchart LR
+    A["Register Vehicle"] --> B["Log Service (Labour + Parts)"]
+    B --> C{"ACID Transaction"}
+    C -- "Commit" --> D["MySQL Trigger\ntrg_predict_maintenance"]
+    C -- "Error" --> E["Rollback"]
+    D --> F["Reminders & Cost Analytics"]
 ```
+
+---
+
+## Technology Stack
+
+- **Language:** Java 21 (JDK 21)
+- **User Interface:** Java Swing, AWT, Console CLI (`Scanner`)
+- **Database & Driver:** MySQL 8.0, JDBC (`mysql-connector-j-8.4.0.jar`)
+- **Tooling:** Visual Studio Code (`.vscode/` build and launch configs)
+
+---
+
+## System Architecture & Database
+
+FIXIT follows a 3-layer design separating UI ([`FixItGUI`](./src/FixItGUI.java), [`Main`](./src/Main.java)), domain and JDBC data access ([`Vehicle`](./src/Vehicle.java), [`FixItDAO`](./src/FixItDAO.java), [`DBConnection`](./src/DBConnection.java)), and MySQL persistence (`fixit_db`). Child tables enforce `ON DELETE CASCADE` foreign keys and automated scheduling via [`database.sql`](./database.sql).
+
+```mermaid
+erDiagram
+    VEHICLES ||--o{ SERVICE_HISTORY : "logs (ON DELETE CASCADE)"
+    VEHICLES ||--o{ MAINTENANCE_REMINDERS : "schedules (ON DELETE CASCADE)"
+
+    VEHICLES {
+        int vehicle_id PK
+        varchar reg_number UK
+        varchar owner_name
+        varchar vehicle_type
+        varchar model
+        int current_km
+        timestamp created_at
+    }
+    SERVICE_HISTORY {
+        int service_id PK
+        int vehicle_id FK
+        date service_date
+        int km_at_service
+        varchar service_details
+        decimal labour_charge
+        decimal parts_charge
+        decimal total_cost
+    }
+    MAINTENANCE_REMINDERS {
+        int reminder_id PK
+        int vehicle_id FK
+        date predicted_service_date
+        int predicted_km
+        varchar status
+        timestamp created_at
+    }
+```
+
+---
+
+## Project Structure
+
+```text
 FIXIT/
 ├── .vscode/
-│   └── settings.json           # VS Code Java configuration (source & lib paths)
-├── bin/                        # Compiled .class bytecode
+│   ├── launch.json                      # VS Code run/debug profiles
+│   └── settings.json                    # Java source, output & library paths
 ├── lib/
-│   └── mysql-connector-j-8.4.0.jar  # MySQL JDBC Driver
+│   └── mysql-connector-j-8.4.0.jar      # MySQL JDBC driver
 ├── src/
-│   ├── DBConnection.java       # Singleton-style JDBC connection manager
-│   ├── Vehicle.java            # OOP: Abstraction, Encapsulation, Inheritance, Polymorphism
-│   ├── FixItDAO.java           # Data Access Object: CRUD, ACID transactions, JOIN, GROUP BY
-│   ├── FixItGUI.java           # Swing GUI Dashboard (3 tabs: Register, Service, Analytics)
-│   └── Main.java               # Console menu interface (Scanner-driven)
-├── database.sql                # Schema, 3 tables, automated prediction trigger & sample data
-└── README.md                   # Project documentation & run guide
+│   ├── Vehicle.java                     # Abstract vehicle base class
+│   ├── Bike.java                        # Bike entity (3,000 KM | Rs. 300.00)
+│   ├── Car.java                         # Car entity (10,000 KM | Rs. 1,200.00)
+│   ├── DBConnection.java                # JDBC connection & schema bootstrapper
+│   ├── FixItDAO.java                    # CRUD, ACID transactions & SQL analytics
+│   ├── FixItGUI.java                    # 3-tab Swing GUI dashboard
+│   └── Main.java                        # Console menu application
+├── database.sql                         # MySQL schema, trigger & sample data
+└── README.md                            # Project documentation
 ```
 
 ---
 
-## 🎯 Key Concepts & Academic Highlights
+## Getting Started
 
-### 1. Object-Oriented Programming (OOP)
-* **Abstraction**: `Vehicle` is an `abstract` class defining abstract methods `getServiceIntervalKm()` and `getBaseLabourCharge()`.
-* **Encapsulation**: Private fields (`vehicleId`, `regNumber`, `ownerName`, `vehicleType`, `model`, `currentKm`) accessed via public getters and validated setters.
-* **Inheritance**: Subclasses `Bike` and `Car` inherit all common attributes and behaviours from `Vehicle`.
-* **Polymorphism**:
-  * `Bike` overrides:
-    * `getServiceIntervalKm()` → Returns **3,000 KM**
-    * `getBaseLabourCharge()` → Returns **Rs. 300.00**
-  * `Car` overrides:
-    * `getServiceIntervalKm()` → Returns **10,000 KM**
-    * `getBaseLabourCharge()` → Returns **Rs. 1,200.00**
-  * Dynamic dispatch is used when calculating service estimates and logging service history.
+### Prerequisites
 
-### 2. Database Design & Automation (MySQL)
-* **3 Relational Tables**:
-  * `Vehicles`: Master table storing vehicle registration, owner, model, and current odometer reading.
-  * `Service_History`: Child table logging individual service dates, odometer KM, charges, and parts costs.
-  * `Maintenance_Reminders`: Tracks future predicted services.
-* **MySQL `AFTER INSERT` Trigger (`trg_predict_maintenance`)**:
-  * Automatically fires when a row is inserted into `Service_History`.
-  * Computes `predicted_km = NEW.km_at_service + 5000`.
-  * Computes `predicted_service_date = DATE_ADD(CURRENT_DATE, INTERVAL 6 MONTH)`.
-  * Inserts the new prediction record into `Maintenance_Reminders`.
+- **JDK 21** (or compatible Java 17+)
+- **MySQL Server 8.0** running on `localhost:3306`
 
-### 3. ACID Transactions (JDBC)
-In `FixItDAO.addServiceRecord()`:
-* **Atomicity & Consistency**: Both inserting a service history record AND updating the vehicle's odometer KM must succeed together.
-* Uses `conn.setAutoCommit(false)` to start the transaction.
-* Calls `conn.commit()` on success.
-* Catches `SQLException` and calls `conn.rollback()` if any error occurs.
-* Restores `conn.setAutoCommit(true)` in the `finally` block.
+### 1. Clone the Repository
 
-### 4. Advanced SQL Queries
-* **SQL JOIN**: `viewReminders()` joins `Maintenance_Reminders` and `Vehicles` on `vehicle_id`.
-* **SQL GROUP BY & SUM**: `showCostAnalysis()` aggregates total services, total labour, total parts, and grand total expenditure per vehicle and per vehicle category (`BIKE` vs `CAR`).
+```bash
+git clone https://github.com/Mathavan-N/FIXIT_Smart-Vehicle-Maintenance-Predictor.git
+cd FIXIT_Smart-Vehicle-Maintenance-Predictor
+```
 
-### 5. Full CRUD Operations
-* **CREATE**: `registerVehicle()` inserts new records into `Vehicles`.
-* **READ**: Polymorphic `getVehicle()`, `getRemindersTableModel()` (JOIN query), and `getCostAnalysisTableModel()` (GROUP BY query).
-* **UPDATE (2 Columns)**: `updateVehicleDetails(vehicleId, newModel, newCurrentKm)` updates both `model` and `current_km` in `Vehicles`. Also `updateReminderStatus(reminderId, "COMPLETED")` updates reminder milestones.
-* **DELETE**: `deleteVehicle(vehicleId)` deletes child records in `Maintenance_Reminders` and `Service_History` before deleting from `Vehicles` inside an ACID transaction.
+### 2. Database Configuration
 
----
+On startup, [`DBConnection`](./src/DBConnection.java) automatically creates `fixit_db`, all tables, the trigger, and two sample vehicles using `root` (trying `"root"` or an empty password).
 
-## 🚀 Setup & Execution Guide
+If your MySQL `root` password is different, set it before launching:
 
-### Step 1: Initialize Database in MySQL
+```powershell
+# PowerShell
+$env:DB_PASSWORD="your_mysql_password"
+```
 
-Open MySQL Command Line or terminal and run:
+Or pass it via JVM flag:
+
+```bash
+java -Ddb.password=your_mysql_password -cp "bin;lib/*" FixItGUI
+```
+
+*(Optional)* You can also initialize the database manually:
 
 ```bash
 mysql -u root -p < database.sql
 ```
 
-*(Enter your MySQL root password when prompted)*
+### 3. Compile & Run
 
-### Step 2: Configure Password (If different from default)
-
-In `src/DBConnection.java`, update the password, or set the environment variable:
+**Windows (PowerShell / CMD):**
 
 ```powershell
-$env:DB_PASSWORD="your_mysql_password"
-```
-
-Or pass it as a JVM property when running:
-```bash
-java -Ddb.password=your_mysql_password -cp "bin;lib/*" Main
-```
-
-### Step 3: Compile the Project
-
-From the project root folder:
-
-```bash
 javac -cp "lib/*;src" -d bin src/*.java
-```
 
-### Step 4: Run the Application
-
-**Option A — Launch Swing GUI Dashboard:**
-```bash
+# Launch Swing GUI
 java -cp "bin;lib/*" FixItGUI
-```
 
-**Option B — Launch Console Menu:**
-```bash
+# Or launch Console Menu
 java -cp "bin;lib/*" Main
 ```
 
----
+**Linux / macOS:**
 
-## 🖥️ Main Menu Options
-
-```
------------------------------ MAIN MENU --------------------------------
-  [1] Register New Vehicle (Car / Bike)
-  [2] Search / View Vehicle Details (Polymorphic OOP Demonstration)
-  [3] Add Service Record (ACID Transaction & Auto Predictor Trigger)
-  [4] View Maintenance Reminders (SQL JOIN Query)
-  [5] Service Cost Analysis & Report (SQL GROUP BY & SUM)
-  [6] Exit
-------------------------------------------------------------------------
+```bash
+javac -cp "lib/*:src" -d bin src/*.java
+java -cp "bin:lib/*" FixItGUI   # Swing GUI
+java -cp "bin:lib/*" Main       # Console Menu
 ```
 
 ---
 
-## 🎓 College Viva / Evaluation Quick Reference
+## Future Enhancements
 
-1. **Why use `setAutoCommit(false)`?**  
-   By default, JDBC commits every individual query immediately. Setting `setAutoCommit(false)` begins an explicit transaction, allowing multiple related DML statements (inserting service log and updating current KM) to execute atomically. If any statement fails, `rollback()` undoes all partial changes.
-
-2. **How does the Maintenance Predictor trigger work?**  
-   The trigger `trg_predict_maintenance` is attached to `AFTER INSERT ON Service_History`. The moment a service entry is committed, MySQL executes the trigger body using `NEW.km_at_service + 5000` and `DATE_ADD(CURRENT_DATE, INTERVAL 6 MONTH)`, populating `Maintenance_Reminders` without requiring manual application calculation.
-
-3. **How does Polymorphism help in calculating charges?**  
-   The DAO simply calls `vehicle.getBaseLabourCharge()`. Whether the object at runtime is a `Bike` (returns Rs. 300) or a `Car` (returns Rs. 1200), the correct charge is calculated automatically without needing `if-else` or `switch` statements across the codebase.
-
+- **Automated Notifications:** Send email or SMS alerts prior to upcoming `Maintenance_Reminders` due dates.
+- **Data-Driven Wear Forecasting:** Incorporate historical service frequency and mileage rate to refine maintenance intervals beyond fixed rules.
+- **Service Receipt & Report Export:** Export per-vehicle service histories and cost summaries as CSV or PDF invoices.
+- **REST API & Multi-User Support:** Expose backend operations through a REST service with role-based workshop authentication.
